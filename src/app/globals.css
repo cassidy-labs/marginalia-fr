@@ -24,3 +24,97 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* ─── PDF.js Text Layer ─────────────────────────────────────────────────────
+   텍스트 레이어가 canvas 위에 올라가 드래그 선택이 가능하도록 함.
+   span은 투명(color: transparent)으로 렌더링되어 시각적으로 보이지 않음.
+   ─────────────────────────────────────────────────────────────────────────── */
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 2;
+}
+
+.textLayer span,
+.textLayer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.textLayer .markedContent {
+  top: 0;
+  height: 0;
+}
+
+.textLayer .highlight {
+  --highlight-bg-color: rgb(180, 0, 170, 0.25);
+  padding: 1px;
+  margin: -1px;
+  border-radius: 4px;
+  background-color: var(--highlight-bg-color);
+}
+
+.textLayer .highlight.selected {
+  --highlight-bg-color: rgb(0, 100, 0, 0.25);
+}
+
+.textLayer ::selection {
+  background: rgba(0, 0, 255, 0.3);
+  color: transparent;
+}
+
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: -1;
+  cursor: default;
+  user-select: none;
+}
+
+.textLayer .endOfContent.active {
+  top: 0;
+}
+
+/* ─── Annotation Overlay ────────────────────────────────────────────────────
+   pointer-events: none 으로 텍스트 선택을 막지 않도록 함.
+   ─────────────────────────────────────────────────────────────────────────── */
+.annotationOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.annotationOverlay .highlight-rect {
+  position: absolute;
+  mix-blend-mode: multiply;
+  border-radius: 2px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.annotationOverlay .highlight-rect[data-color="yellow"] {
+  background-color: rgba(255, 220, 0, 0.4);
+}
+
+.annotationOverlay .highlight-rect[data-color="blue"] {
+  background-color: rgba(100, 149, 237, 0.4);
+}
+
+.annotationOverlay .highlight-rect[data-color="green"] {
+  background-color: rgba(50, 205, 50, 0.4);
+}
+
+.annotationOverlay .highlight-rect[data-color="pink"] {
+  background-color: rgba(255, 105, 180, 0.4);
+}
