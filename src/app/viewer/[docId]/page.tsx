@@ -2,6 +2,7 @@
 
 import { use, useState } from "react";
 import Link from "next/link";
+import { AppHeader } from "@/components/layout/AppHeader";
 import { PDFViewer } from "@/components/pdf/PDFViewer";
 
 interface Props {
@@ -35,19 +36,7 @@ export default function ViewerPage({ params }: Props) {
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex h-12 shrink-0 items-center border-b border-gray-200 bg-white px-4">
-        <Link href="/" className="mr-3 text-gray-400 hover:text-gray-600" aria-label="홈으로">
-          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M10 19l-7-7m0 0l7-7m-7 7h18"
-            />
-          </svg>
-        </Link>
-        <span className="truncate text-sm font-medium text-gray-700">{fileName}</span>
-      </header>
+      <AppHeader title={fileName} showBack />
 
       <div className="flex min-h-0 flex-1">
         <PDFViewer url={pdfUrl} />
