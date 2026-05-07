@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   OutputScale,
   RenderingCancelledException,
@@ -8,22 +8,32 @@ import {
   setLayerDimensions,
 } from "pdfjs-dist";
 import type { PDFDocumentProxy, PageViewport, RenderTask } from "pdfjs-dist";
+import { v4 as uuidv4 } from "uuid";
+import { useAnnotationStore } from "@/store/annotationStore";
+import { useTextSelection } from "@/hooks/useTextSelection";
+import { AnnotationOverlay } from "@/components/annotation/AnnotationOverlay";
+import { SelectionTooltip } from "@/components/annotation/SelectionTooltip";
+import type { Annotation, AnnotationColor, AnnotationType } from "@/types/annotation";
 
 interface PDFPageProps {
   pdfDoc: PDFDocumentProxy;
   pageNumber: number;
   scale: number;
+  documentId: string;
 }
 
-// A4 기준 placeholder 치수 (실제 렌더 전 레이아웃 확보용)
 const A4_W = 595;
 const A4_H = 842;
 
-export function PDFPage({ pdfDoc, pageNumber, scale }: PDFPageProps) {
+export function PDFPage({ pdfDoc, pageNumber, scale, documentId }: PDFPageProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<PageViewport | null>(null);
 
+  const addAnnotation = useAnnotationStore((s) => s.addAnnotation);
+
+  // ── PDF 렌더링 ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
     const textLayerDiv = textLayerRef.current;
@@ -38,9 +48,6 @@ export function PDFPage({ pdfDoc, pageNumber, scale }: PDFPageProps) {
         const page = await pdfDoc.getPage(pageNumber);
         if (cancelled) return;
 
-        // ── HiDPI(Retina) 대응 ───────────────────────────────────────────────
-        // physViewport: canvas 물리 픽셀 렌더링용 (DPR 포함)
-        // cssViewport:  TextLayer + 컨테이너 CSS 크기용 (DPR 미포함)
         const { sx: dpr } = new OutputScale();
         const physViewport = page.getViewport({ scale: scale * dpr });
         const cssViewport = page.getViewport({ scale });
@@ -50,13 +57,10 @@ export function PDFPage({ pdfDoc, pageNumber, scale }: PDFPageProps) {
         canvas.style.width = `${Math.floor(cssViewport.width)}px`;
         canvas.style.height = `${Math.floor(cssViewport.height)}px`;
 
-        // ── PDF 렌더링 ───────────────────────────────────────────────────────
-        // pdfjs-dist 5.x: canvas 파라미터 사용 (canvasContext 대신)
         renderTask = page.render({ canvas, viewport: physViewport });
         await renderTask.promise;
         if (cancelled) return;
 
-        // ── TextLayer 초기화 ─────────────────────────────────────────────────
         setLayerDimensions(textLayerDiv as HTMLDivElement, cssViewport);
         textLayerDiv.replaceChildren();
 
@@ -68,7 +72,6 @@ export function PDFPage({ pdfDoc, pageNumber, scale }: PDFPageProps) {
         await textLayer.render();
         if (cancelled) return;
 
-        // setViewport는 async callback 내부 → react-hooks/set-state-in-effect 대상 아님
         setViewport(cssViewport);
       } catch (e) {
         if (!(e instanceof RenderingCancelledException)) {
@@ -84,11 +87,45 @@ export function PDFPage({ pdfDoc, pageNumber, scale }: PDFPageProps) {
     };
   }, [pdfDoc, pageNumber, scale]);
 
+  // ── 텍스트 선택 감지 ───────────────────────────────────────────────────────
+  const { pending, clearPending } = useTextSelection({
+    pageNumber,
+    viewport,
+    canvasRef,
+    textLayerRef,
+    containerRef,
+  });
+
+  // ── 어노테이션 저장 ────────────────────────────────────────────────────────
+  const handleSave = useCallback(
+    (type: AnnotationType, color: AnnotationColor) => {
+      if (!pending) return;
+
+      const annotation: Annotation = {
+        id: uuidv4(),
+        documentId,
+        pageNumber: pending.pageNumber,
+        rects: pending.rects,
+        quoteSelector: pending.quoteSelector,
+        textSnapshot: pending.textSnapshot,
+        type,
+        color,
+        createdAt: new Date().toISOString(),
+      };
+
+      addAnnotation(annotation);
+      clearPending();
+    },
+    [pending, documentId, addAnnotation, clearPending]
+  );
+
   const cssW = viewport ? Math.floor(viewport.width) : Math.floor(A4_W * scale);
   const cssH = viewport ? Math.floor(viewport.height) : Math.floor(A4_H * scale);
 
   return (
     <div
+      ref={containerRef}
+      id={`pdf-page-${pageNumber}`}
       className="relative mx-auto my-3 bg-white shadow-md"
       style={{ width: cssW, height: cssH }}
     >
@@ -99,18 +136,29 @@ export function PDFPage({ pdfDoc, pageNumber, scale }: PDFPageProps) {
         </div>
       )}
 
-      {/* PDF 렌더링 canvas */}
+      {/* PDF canvas (z-index 0) */}
       <canvas
         ref={canvasRef}
         className="absolute left-0 top-0"
         style={{ display: viewport ? "block" : "none" }}
       />
 
-      {/* PDF.js TextLayer — 투명 텍스트로 드래그 선택 가능 */}
+      {/* TextLayer (z-index 2, CSS에서 정의) */}
       <div ref={textLayerRef} className="textLayer" />
 
-      {/* 어노테이션 오버레이 — Phase 2에서 채움 */}
-      <div className="annotationOverlay" data-page={pageNumber} />
+      {/* 하이라이트 오버레이 (z-index 10) */}
+      {viewport && (
+        <AnnotationOverlay pageNumber={pageNumber} viewport={viewport} />
+      )}
+
+      {/* 선택 툴팁 (z-index 30) */}
+      {pending && (
+        <SelectionTooltip
+          pending={pending}
+          onSave={handleSave}
+          onClose={clearPending}
+        />
+      )}
     </div>
   );
 }

@@ -1,5 +1,12 @@
 import { create } from "zustand";
-import type { Annotation, AnnotationColor, AnnotationType, PendingSelection } from "@/types/annotation";
+import type {
+  Annotation,
+  AnnotationColor,
+  AnnotationType,
+  PendingSelection,
+} from "@/types/annotation";
+
+const EMPTY_PAGE: Annotation[] = [];
 
 interface AnnotationState {
   /** 페이지 번호 → 해당 페이지 어노테이션 목록 */
@@ -8,10 +15,13 @@ interface AnnotationState {
   pendingSelection: PendingSelection | null;
   /** 현재 렌더 zoom 배율 (viewport scale) */
   scale: number;
+  /** Skim 패널에서 클릭 시 잠깐 강조할 어노테이션 ID */
+  flashAnnotationId: string | null;
 
   // actions
   setPendingSelection: (sel: PendingSelection | null) => void;
   setScale: (scale: number) => void;
+  setFlashAnnotation: (id: string | null) => void;
   loadPage: (page: number, annotations: Annotation[]) => void;
   addAnnotation: (annotation: Annotation) => void;
   updateAnnotation: (id: string, pageNumber: number, memo: string) => void;
@@ -24,10 +34,11 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
   byPage: new Map(),
   pendingSelection: null,
   scale: 1.5,
+  flashAnnotationId: null,
 
   setPendingSelection: (sel) => set({ pendingSelection: sel }),
-
   setScale: (scale) => set({ scale }),
+  setFlashAnnotation: (id) => set({ flashAnnotationId: id }),
 
   loadPage: (page, annotations) =>
     set((s) => {
@@ -47,9 +58,7 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
   updateAnnotation: (id, pageNumber, memo) =>
     set((s) => {
       const next = new Map(s.byPage);
-      const page = (next.get(pageNumber) ?? []).map((a) =>
-        a.id === id ? { ...a, memo } : a
-      );
+      const page = (next.get(pageNumber) ?? []).map((a) => (a.id === id ? { ...a, memo } : a));
       next.set(pageNumber, page);
       return { byPage: next };
     }),
@@ -57,16 +66,21 @@ export const useAnnotationStore = create<AnnotationState>((set, get) => ({
   removeAnnotation: (id, pageNumber) =>
     set((s) => {
       const next = new Map(s.byPage);
-      next.set(pageNumber, (next.get(pageNumber) ?? []).filter((a) => a.id !== id));
+      next.set(
+        pageNumber,
+        (next.get(pageNumber) ?? []).filter((a) => a.id !== id)
+      );
       return { byPage: next };
     }),
 
-  getPage: (page) => get().byPage.get(page) ?? [],
+  getPage: (page) => get().byPage.get(page) ?? EMPTY_PAGE,
 
   getAllSorted: () => {
     const all: Annotation[] = [];
     get().byPage.forEach((anns) => all.push(...anns));
-    return all.sort((a, b) => a.pageNumber - b.pageNumber || a.createdAt.localeCompare(b.createdAt));
+    return all.sort(
+      (a, b) => a.pageNumber - b.pageNumber || a.createdAt.localeCompare(b.createdAt)
+    );
   },
 }));
 
